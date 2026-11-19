@@ -14,11 +14,26 @@ instead of a composer pill.
 | --- | --- |
 | **Project** | Project name, current branch, and directory |
 | **Actions** | Copy the session ID or directory, open a terminal, or start a new session |
+| **Progress** | A persistent Now row (tool in flight, **Thinking**, or **Idle**) plus the agent's todo plan, current step, and step counter |
 | **Timing** | Session throughput and wait time, with current/last-run and cumulative breakdowns |
-| **Context** | Context-window composition, largest consumers, and this turn's growth |
+| **Context** | Context-window composition, session cost, largest consumers, and this turn's growth |
 | **Changes** | Working-tree additions and deletions, with a per-file list |
 | **Subagents** | Child sessions with running/done counts and click-through |
 | **Sources** | MCP servers, web search, integrations, and references |
+
+The Context header shows session spend in USD. For a root session the figure
+includes its subagent sessions, matching the OpenCode CLI.
+
+Progress reads the plan from the agent's last `todowrite` call, the same source
+as OpenCode's todo pill. The plan follows todo edits and reverts and is hidden
+when the session has none. A **Now** row always sits above the plan: it names
+the tool call that is actually in flight, reads **Thinking** between calls while
+the model generates, and reads **Idle** once the session settles. The row never
+unmounts, so activity changes do not make it flicker.
+
+The server plugin also adds a short request-time instruction asking the model to
+write each plan step as the action it is about to take. That guidance is
+advisory: the Now row reads real tool calls, not model claims.
 
 The panel is a normal side-panel tab. It opens automatically the first time a
 primary session becomes active in a window. If you close it, it stays closed for

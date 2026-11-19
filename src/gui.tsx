@@ -26,6 +26,7 @@ import {
 } from "solid-js"
 import type { JSX } from "solid-js"
 import { summarizeContext } from "./context.js"
+import { nowActivity } from "./now.js"
 import {
   avatarColor,
   basename,
@@ -47,6 +48,7 @@ import {
   getTimingRegistry,
   pruneTimingRegistries,
 } from "./timing-runtime.js"
+import { sessionTodos, todoProgress, type Todo } from "./todos.js"
 
 type SourceTone = "success" | "warning" | "danger"
 
@@ -302,6 +304,32 @@ function Overview(props: PanelProps) {
   const timing = useTurnTiming(props.session)
   const [allTurns, setAllTurns] = createSignal(false)
 
+  const todos = createMemo(() => {
+    const store = data()
+    const messages = store.session.message.list(props.session.id) ?? []
+    const info = store.session.get(props.session.id)
+    return sessionTodos(messages, info?.revert?.messageID)
+  })
+
+  const progress = createMemo(() => todoProgress(todos()))
+
+  const activity = createMemo(() => {
+    const store = data()
+    const messages = store.session.message.list(props.session.id) ?? []
+    const info = store.session.get(props.session.id)
+    return nowActivity(
+      messages,
+      info?.revert?.messageID,
+      store.session.status(props.session.id) === "running",
+    )
+  })
+
+  const activityDetail = () => {
+    const value = activity().detail
+    if (value === undefined) return undefined
+    return activity().file ? basename(value) : value
+  }
+
   const waitingOnYou = createMemo(() => {
     const summary = timing()?.summary
     if (summary && summary.pendingHumanMs > 0) return true
@@ -344,7 +372,8 @@ function Overview(props: PanelProps) {
       return summarizeContext({
         messages,
         limit: model?.limit.context,
-        sessionCost: info?.cost ?? 0,
+        // Match the TUI: a root session's cost includes its subagents.
+        sessionCost: store.session.cost(props.session.id),
         revertMessageID: info?.revert?.messageID,
       })
     })
@@ -772,6 +801,64 @@ function Overview(props: PanelProps) {
       </header>
 
       <Section
+        title="Progress"
+        action={
+          <Show when={todos().length > 0}>
+            <span
+              class="text-[11px]"
+              style={{ color: "var(--v2-text-text-faint)" }}
+            >
+              Step {progress().step} of {progress().total}
+            </span>
+          </Show>
+        }
+      >
+        <div data-component="overview-now" class="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            style={{
+              width: "6px",
+              height: "6px",
+              "border-radius": "9999px",
+              background:
+                activity().state === "idle"
+                  ? "var(--v2-text-text-faint)"
+                  : "var(--v2-state-fg-warning)",
+              "flex-shrink": 0,
+            }}
+          />
+          <span
+            class="shrink-0 text-[11px]"
+            style={{ color: "var(--v2-text-text-faint)" }}
+          >
+            Now
+          </span>
+          <span class="truncate text-[12px]" title={activity().title}>
+            {activity().verb}
+            <Show when={activityDetail()}>
+              {(value) => (
+                <>
+                  {" "}
+                  <span style={{ color: "var(--v2-text-text-muted)" }}>
+                    {value()}
+                  </span>
+                </>
+              )}
+            </Show>
+          </span>
+        </div>
+        <Show when={todos().length > 0}>
+          <div data-component="overview-progress" class="flex flex-col gap-2">
+            <For each={todos()}>
+              {(todo, index) => (
+                <TodoRow todo={todo} last={index() === todos().length - 1} />
+              )}
+            </For>
+          </div>
+        </Show>
+      </Section>
+
+      <Section
         title="Timing"
         indicator={
           <Show when={timing()}>
@@ -849,6 +936,9 @@ function Overview(props: PanelProps) {
                 {snapshot().limit
                   ? `${formatTokens(snapshot().total)} / ${formatTokens(snapshot().limit!)}`
                   : formatTokens(snapshot().total)}
+                <Show when={snapshot().sessionCost > 0}>
+                  {` · ${formatCost(snapshot().sessionCost)}`}
+                </Show>
               </span>
             )}
           </Show>
@@ -1113,6 +1203,74 @@ function Overview(props: PanelProps) {
           </Show>
         </Show>
       </Section>
+    </div>
+  )
+}
+
+function TodoRow(props: { readonly todo: Todo; readonly last: boolean }) {
+  const accent = () => {
+    if (props.todo.status === "completed") return "var(--v2-state-fg-success)"
+    if (props.todo.status === "in_progress") return "var(--v2-state-fg-warning)"
+    return "var(--v2-text-text-faint)"
+  }
+
+  const hollow = () =>
+    props.todo.status === "pending" || props.todo.status === "cancelled"
+
+  const textColor = () => {
+    if (props.todo.status === "in_progress") return "var(--v2-text-text-base)"
+    if (props.todo.status === "completed") return "var(--v2-text-text-muted)"
+    return "var(--v2-text-text-faint)"
+  }
+
+  return (
+    <div
+      data-component="overview-todo"
+      data-status={props.todo.status}
+      class="relative flex items-start gap-2"
+    >
+      <Show when={!props.last}>
+        <span
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: "4px",
+            top: "8px",
+            bottom: "-15px",
+            width: "1px",
+            background: "var(--v2-border-border-muted)",
+          }}
+        />
+      </Show>
+      <span
+        class="relative z-10 flex shrink-0 justify-center"
+        style={{ width: "9px", "margin-top": "4px" }}
+      >
+        <span
+          data-component="overview-todo-dot"
+          style={{
+            width: props.todo.status === "in_progress" ? "8px" : "6px",
+            height: props.todo.status === "in_progress" ? "8px" : "6px",
+            "border-radius": "9999px",
+            "box-sizing": "border-box",
+            background: hollow() ? "var(--v2-background-bg-base)" : accent(),
+            border: hollow() ? `1.5px solid ${accent()}` : undefined,
+          }}
+        />
+      </span>
+      <span
+        dir="auto"
+        class="min-w-0 flex-1 text-[12px]"
+        style={{
+          color: textColor(),
+          "line-height": 1.35,
+          "font-weight": props.todo.status === "in_progress" ? 530 : undefined,
+          "text-decoration":
+            props.todo.status === "cancelled" ? "line-through" : undefined,
+        }}
+      >
+        {props.todo.content}
+      </span>
     </div>
   )
 }
