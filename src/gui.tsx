@@ -786,7 +786,7 @@ function Overview(props: PanelProps) {
   ]
 
   return (
-    <div class="flex h-full flex-col gap-4 overflow-y-auto p-3 text-[13px]">
+    <div class="flex h-full flex-col gap-3 overflow-y-auto px-3 py-2.5 text-[13px]">
       <header class="flex items-start justify-between gap-2">
         <div class="min-w-0">
           <div class="truncate text-[14px] font-[530]">{projectName()}</div>
@@ -848,7 +848,7 @@ function Overview(props: PanelProps) {
           </span>
         </div>
         <Show when={todos().length > 0}>
-          <div data-component="overview-progress" class="flex flex-col gap-2">
+          <div data-component="overview-progress" class="flex flex-col gap-1.5">
             <For each={todos()}>
               {(todo, index) => (
                 <TodoRow todo={todo} last={index() === todos().length - 1} />
@@ -893,7 +893,7 @@ function Overview(props: PanelProps) {
               <>
                 <button
                   type="button"
-                  class="flex w-full items-center gap-2 py-1 text-left"
+                  class="flex w-full items-center gap-2 py-[3px] text-left"
                   onClick={openTiming}
                 >
                   <span style={{ color: "var(--v2-icon-icon-muted)" }}>
@@ -1029,7 +1029,7 @@ function Overview(props: PanelProps) {
                 .join(" · ")
 
             return (
-              <div class="flex flex-col gap-1.5">
+              <div class="flex flex-col gap-1">
                 <div
                   class="flex h-[6px] w-full overflow-hidden rounded-full"
                   style={{ background: "var(--v2-background-bg-layer-04)" }}
@@ -1098,7 +1098,7 @@ function Overview(props: PanelProps) {
       <Section title="Changes">
         <button
           type="button"
-          class="flex w-full items-center gap-2 py-1 text-left"
+          class="flex w-full items-center gap-2 py-[3px] text-left"
           onClick={openChanges}
         >
           <span style={{ color: "var(--v2-icon-icon-muted)" }}>
@@ -1193,7 +1193,7 @@ function Overview(props: PanelProps) {
           <Show when={sources().length > 0}>
             <button
               type="button"
-              class="flex items-center gap-2 py-1 text-left text-[12px]"
+              class="flex items-center gap-2 py-[3px] text-left text-[12px]"
               style={{ color: "var(--v2-text-text-accent)" }}
               onClick={openSources}
             >
@@ -1283,7 +1283,7 @@ function Section(props: {
 }) {
   return (
     <section
-      class="flex flex-col gap-1.5 border-t pt-3"
+      class="flex flex-col gap-1 border-t pt-2.5"
       style={{ "border-color": "var(--v2-border-border-muted)" }}
     >
       <div class="flex items-center justify-between gap-2">
