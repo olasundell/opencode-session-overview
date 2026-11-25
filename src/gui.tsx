@@ -43,9 +43,9 @@ import {
   type TurnSummary,
 } from "./turn.js"
 import type { TimingSubscribe } from "./timing.js"
+import { useTurnTiming } from "./timing-panel.js"
 import {
   ensureTimingRegistry,
-  getTimingRegistry,
   pruneTimingRegistries,
 } from "./timing-runtime.js"
 import { sessionTodos, todoProgress, type Todo } from "./todos.js"
@@ -214,38 +214,6 @@ function AutoOpen(props: {
   return null
 }
 
-/**
- * Read every turn for this panel's session from the plugin-level registry.
- * Persisted messages supply steps, tokens and tool times; live events supply
- * streaming deltas, permission/form waits and retry waits.
- */
-function useTurnTiming(session: MountedSession) {
-  const [tick, setTick] = createSignal(0)
-  const timer = setInterval(() => setTick((value) => value + 1), 2000)
-  onCleanup(() => clearInterval(timer))
-
-  return createMemo(() => {
-    tick()
-
-    // Read the store outside the reactive graph: only the two-second tick
-    // should recompute the timing row, not every streaming event.
-    return untrack(() => {
-      const store = session.server.data
-      const running = store.session.status(session.id) === "running"
-      const registry =
-        getTimingRegistry(session.server.id) ??
-        ensureTimingRegistry(session.server.id)
-
-      return registry.snapshot(
-        session.id,
-        store.session.message.list(session.id) ?? [],
-        Date.now(),
-        running,
-      )
-    })
-  })
-}
-
 function timingRows(summary: TurnSummary): TimingRow[] {
   const rows: TimingRow[] = [
     { id: "rate", label: "Throughput", detail: formatRate(summary.rate) },
@@ -301,7 +269,7 @@ function Overview(props: PanelProps) {
   const ctx = usePlugin()
   const data = () => props.session.server.data
   const directory = () => props.session.directory
-  const timing = useTurnTiming(props.session)
+  const timing = useTurnTiming(() => props.session)
   const [allTurns, setAllTurns] = createSignal(false)
 
   const todos = createMemo(() => {
