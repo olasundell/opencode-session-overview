@@ -786,7 +786,7 @@ function Overview(props: PanelProps) {
   ]
 
   return (
-    <div class="flex h-full flex-col gap-3 overflow-y-auto px-3 py-2.5 text-[13px]">
+    <div class="flex h-full flex-col gap-2 overflow-y-auto px-3 py-2.5 text-[13px]">
       <header class="flex items-start justify-between gap-2">
         <div class="min-w-0">
           <div class="truncate text-[14px] font-[530]">{projectName()}</div>
@@ -893,7 +893,7 @@ function Overview(props: PanelProps) {
               <>
                 <button
                   type="button"
-                  class="flex w-full items-center gap-2 py-[3px] text-left"
+                  class="flex w-full items-center gap-2 py-1 text-left"
                   onClick={openTiming}
                 >
                   <span style={{ color: "var(--v2-icon-icon-muted)" }}>
@@ -1029,7 +1029,7 @@ function Overview(props: PanelProps) {
                 .join(" · ")
 
             return (
-              <div class="flex flex-col gap-1">
+              <div class="flex flex-col gap-0.5">
                 <div
                   class="flex h-[6px] w-full overflow-hidden rounded-full"
                   style={{ background: "var(--v2-background-bg-layer-04)" }}
@@ -1047,7 +1047,7 @@ function Overview(props: PanelProps) {
                     )}
                   </For>
                 </div>
-                <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]">
+                <div class="grid grid-cols-2 gap-x-3 gap-y-0 text-[11px]">
                   <For each={segments()}>
                     {(segment) => (
                       <ContextLegend
@@ -1283,7 +1283,7 @@ function Section(props: {
 }) {
   return (
     <section
-      class="flex flex-col gap-1 border-t pt-2.5"
+      class="flex flex-col gap-1 border-t pt-2"
       style={{ "border-color": "var(--v2-border-border-muted)" }}
     >
       <div class="flex items-center justify-between gap-2">
@@ -1472,7 +1472,7 @@ function SourceRow(props: { readonly source: Source }) {
   const ctx = usePlugin()
 
   return (
-    <div class="flex items-center gap-2 py-0.5">
+    <div class="flex items-center gap-2 py-[1.5px]">
       <span style={{ color: sourceColor(props.source.tone) }}>
         <ctx.ui.Icon name={props.source.icon} size="small" />
       </span>
