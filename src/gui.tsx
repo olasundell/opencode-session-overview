@@ -13,18 +13,18 @@ import {
   type PanelTab,
   type UiMenuEntry,
 } from "@opencode/plugin/gui"
-import type { SessionInfo, VcsFileStatus } from "@opencode/client"
+import type { SessionInfo } from "@opencode/client"
 import {
   For,
   Show,
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   onCleanup,
   untrack,
 } from "solid-js"
 import type { JSX } from "solid-js"
+import { createChangesLoader } from "./changes.js"
 import { summarizeContext } from "./context.js"
 import { nowActivity } from "./now.js"
 import {
@@ -360,26 +360,23 @@ function Overview(props: PanelProps) {
     return data().location.vcs.info(location)?.branch.current
   })
 
-  const [changes, { refetch }] = createResource(
-    () =>
-      [
-        props.session.server.id,
-        directory(),
-        props.session.server.connected,
-      ] as const,
-    async ([, dir]) => {
-      try {
-        const result = await props.session.server.client.vcs.status({
-          location: { directory: dir },
-        })
-        return result.data
-      } catch {
-        return [] as VcsFileStatus[]
-      }
+  // A `createResource` here would suspend the session route's navigation transition while
+  // `vcs.status` runs. Read the routed directory imperatively instead; see `changes.ts`.
+  const changes = createChangesLoader({
+    target: () => ({
+      serverID: props.session.server.id,
+      directory: directory(),
+      connected: props.session.server.connected,
+    }),
+    fetch: async (dir) => {
+      const result = await props.session.server.client.vcs.status({
+        location: { directory: dir },
+      })
+      return result.data
     },
-  )
+  })
 
-  const files = createMemo(() => changes() ?? [])
+  const files = createMemo(() => changes.files())
   const totals = createMemo(() => sumChanges(files()))
 
   const syncSources = () => {
@@ -410,7 +407,7 @@ function Overview(props: PanelProps) {
     const schedule = () => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
-        void refetch()
+        changes.refetch()
       }, 250)
     }
 
@@ -524,7 +521,11 @@ function Overview(props: PanelProps) {
       <ctx.ui.Dialog
         title="Changes"
         description={
-          list.length === 0 ? "No working-tree changes." : `${list.length} changed files`
+          changes.loading()
+            ? "Loading changes…"
+            : list.length === 0
+              ? "No working-tree changes."
+              : `${list.length} changed files`
         }
         size="normal"
         footer={
@@ -736,7 +737,7 @@ function Overview(props: PanelProps) {
       label: "Refresh",
       icon: "refresh",
       onSelect: () => {
-        void refetch()
+        changes.refetch()
         syncSources()
       },
     },
@@ -1073,7 +1074,7 @@ function Overview(props: PanelProps) {
             <ctx.ui.Icon name="branch" size="small" />
           </span>
           <span class="flex-1">Changes</span>
-          <Show when={!changes.loading} fallback={<ctx.ui.Loader size="small" />}>
+          <Show when={!changes.loading()} fallback={<ctx.ui.Loader size="small" />}>
             <span style={{ color: "var(--v2-state-fg-success)" }}>
               +{totals().additions}
             </span>
@@ -1083,9 +1084,11 @@ function Overview(props: PanelProps) {
           </Show>
         </button>
         <div class="text-[11px]" style={{ color: "var(--v2-text-text-faint)" }}>
-          {totals().files === 0
-            ? "No working-tree changes"
-            : `${totals().files} changed file${totals().files === 1 ? "" : "s"}`}
+          {changes.loading()
+            ? "Loading changes…"
+            : totals().files === 0
+              ? "No working-tree changes"
+              : `${totals().files} changed file${totals().files === 1 ? "" : "s"}`}
         </div>
       </Section>
 
