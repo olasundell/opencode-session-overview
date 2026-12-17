@@ -19,6 +19,7 @@ const {
 } = require("./turn.js")
 
 const AUTO_OPEN_SET = new Set()
+const OVERVIEW_WIDTH = 320
 const STREAM_EVENT_SUFFIXES = [".delta"]
 
 /**
@@ -148,6 +149,7 @@ module.exports = plugin.defineWindow((ctx) => {
   let allTurns = false
   let invalidateTimer
   let filesTimer
+  const resizeTimers = new Set()
 
   function invalidateNow() {
     renderVersion += 1
@@ -297,6 +299,8 @@ module.exports = plugin.defineWindow((ctx) => {
     clearInterval(pruneTimer)
     if (invalidateTimer) clearTimeout(invalidateTimer)
     if (filesTimer) clearTimeout(filesTimer)
+    for (const timer of resizeTimers) clearTimeout(timer)
+    resizeTimers.clear()
   })
 
   /**
@@ -630,10 +634,19 @@ module.exports = plugin.defineWindow((ctx) => {
         options.action ?? ui.spacer(),
       ],
     )
-    return ui.col({ gap: 4, pt: 8 }, [
+    return ui.col({ gap: 0 }, [
       ui.divider({ color: "border-weak" }),
-      header,
-      ...children,
+      ui.col({ gap: 4, pt: 8 }, [header, ...children]),
+    ])
+  }
+
+  /**
+   * @param {string} label
+   * @param {() => void} onPress
+   */
+  function linkText(label, onPress) {
+    return ui.box({ cursor: "pointer", onPress }, [
+      ui.text(label, { size: 11, color: "text-interactive", noWrap: true }),
     ])
   }
 
@@ -671,17 +684,17 @@ module.exports = plugin.defineWindow((ctx) => {
         : todo.status === "completed"
           ? "text-muted"
           : "text-faint"
-    return ui.row({ align: "start", gap: 6, key: todo.content }, [
+    return ui.row({ align: "start", gap: 8, key: todo.content }, [
       ui.box({ w: 9, align: "center", pt: 4 }, [
         dot(accent, hollow, todo.status === "in_progress" ? 8 : 6),
       ]),
-      ui.text(todo.content, {
+      ui.rich([{ text: todo.content, strike: todo.status === "cancelled" ? true : undefined }], {
         size: 12,
         grow: 1,
         wrap: true,
+        lineHeight: 16.2,
         color,
         weight: todo.status === "in_progress" ? 530 : undefined,
-        opacity: todo.status === "cancelled" ? 0.65 : 1,
       }),
     ])
   }
@@ -692,9 +705,21 @@ module.exports = plugin.defineWindow((ctx) => {
    * @param {boolean} dim
    */
   function timingCell(label, value, dim = false) {
-    return ui.row({ align: "center", gap: 4, opacity: dim ? 0.65 : 1 }, [
-      ui.text(label, { size: 11, color: "text-faint", noWrap: true }),
-      ui.text(value, { size: 11, color: "text-muted", noWrap: true, tabular: true }),
+    return ui.row({ align: "center", justify: "between", gap: 4, opacity: dim ? 0.65 : 1 }, [
+      ui.text(label, { size: 11, color: "text-faint", noWrap: true, lineHeight: 13.2 }),
+      ui.text(value, { size: 11, color: "text-muted", noWrap: true, tabular: true, lineHeight: 13.2 }),
+    ])
+  }
+
+  /**
+   * @param {string} label
+   * @param {string} currentValue
+   * @param {string} totalValue
+   */
+  function timingColumn(label, currentValue, totalValue) {
+    return ui.col({ gap: 1 }, [
+      timingCell(label, currentValue),
+      timingCell(label, totalValue, true),
     ])
   }
 
@@ -704,24 +729,11 @@ module.exports = plugin.defineWindow((ctx) => {
   function timingBreakdown(snapshot) {
     const current = snapshot.turns[snapshot.turns.length - 1] ?? snapshot.summary
     const total = snapshot.summary
-    const cell = (label, value, dim) =>
-      ui.col({ gap: 1 }, [
-        ui.text(label, { size: 11, color: "text-faint", noWrap: true }),
-        ui.text(value, { size: 11, color: "text-muted", noWrap: true, tabular: true, opacity: dim ? 0.65 : 1 }),
-      ])
-    return ui.col({ gap: 2 }, [
-      ui.row({ gap: 12 }, [
-        cell("Model", formatDuration(current.modelMs), false),
-        cell("Shell", formatDuration(current.shellMs), false),
-        cell("Tools", formatDuration(current.pluginMs), false),
-        cell("Other", formatDuration(current.otherMs), false),
-      ]),
-      ui.row({ gap: 12 }, [
-        cell("Model", formatDuration(total.modelMs), true),
-        cell("Shell", formatDuration(total.shellMs), true),
-        cell("Tools", formatDuration(total.pluginMs), true),
-        cell("Other", formatDuration(total.otherMs), true),
-      ]),
+    return ui.row({ gap: 10, align: "start", help: "Current run above cumulative" }, [
+      timingColumn("Model", formatDuration(current.modelMs), formatDuration(total.modelMs)),
+      timingColumn("Shell", formatDuration(current.shellMs), formatDuration(total.shellMs)),
+      timingColumn("Tools", formatDuration(current.pluginMs), formatDuration(total.pluginMs)),
+      timingColumn("Other", formatDuration(current.otherMs), formatDuration(total.otherMs)),
     ])
   }
 
@@ -744,9 +756,9 @@ module.exports = plugin.defineWindow((ctx) => {
    * @param {any} source
    */
   function sourceRow(source) {
-    return ui.row({ align: "center", gap: 8 }, [
-      ui.icon(source.icon, { size: 12, color: sourceColor(source.tone) }),
-      ui.text(source.name, { size: 12, grow: 1, truncate: true }),
+    return ui.row({ align: "center", gap: 8, py: 1.5 }, [
+      ui.icon(source.icon, { size: 14, color: sourceColor(source.tone) }),
+      ui.text(source.name, { size: 13, grow: 1, truncate: true }),
       ...(source.detail
         ? [ui.text(source.detail, { size: 11, color: "text-faint", noWrap: true })]
         : []),
@@ -886,7 +898,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const timingTone = timing?.summary.running && !waitingOnYou ? "status-success" : "status-warning"
 
     const header = ui.row({ align: "start", justify: "between", gap: 8 }, [
-      ui.col({ grow: 1, minW: 0, gap: 1 }, [
+      ui.col({ grow: 1, minW: 0, gap: 0 }, [
         ui.text(projectName, { size: 14, weight: 530, truncate: true }),
         ui.text([branch, basename(directory)].filter(Boolean).join(" · "), {
           size: 11,
@@ -917,20 +929,19 @@ module.exports = plugin.defineWindow((ctx) => {
           })
         : undefined
 
+    const activityItems = [activity.verb]
+    if (activityDetail && activityDetail !== activity.verb) {
+      activityItems.push({ text: ` ${activityDetail}`, color: "text-muted" })
+    }
     const nowChildren = [
       dot(nowDotColor, false, 6),
       ui.text("Now", { size: 11, color: "text-faint", noWrap: true }),
-      ui.text(
-        activityDetail && activityDetail !== activity.verb
-          ? `${activity.verb} ${activityDetail}`
-          : activity.verb,
-        {
-          size: 12,
-          grow: 1,
-          truncate: true,
-          help: activity.title,
-        },
-      ),
+      ui.rich(activityItems, {
+        size: 12,
+        grow: 1,
+        truncate: true,
+        help: activity.title,
+      }),
     ]
 
     const progressSection = section(
@@ -938,7 +949,7 @@ module.exports = plugin.defineWindow((ctx) => {
       [
         ui.row({ align: "center", gap: 8 }, nowChildren),
         ...(todos.length > 0
-          ? [ui.col({ gap: 4 }, todos.map((todo) => todoRow(todo)))]
+          ? [ui.col({ gap: 6 }, todos.map((todo) => todoRow(todo)))]
           : []),
       ],
       { action: progressHeaderAction },
@@ -952,18 +963,19 @@ module.exports = plugin.defineWindow((ctx) => {
               {
                 align: "center",
                 gap: 8,
+                py: 4,
                 cursor: "pointer",
                 onPress: () => openTimingDialog(data),
               },
               [
-                ui.icon("waveform", { size: 12, color: "icon-weak" }),
+                ui.icon("waveform", { size: 14, color: "icon-weak" }),
                 ui.text(formatRate(timing.summary.rate), {
-                  size: 12,
+                  size: 13,
                   grow: 1,
                   noWrap: true,
                 }),
                 ui.text(`${formatShortDuration(timing.summary.waitMs)} wait`, {
-                  size: 12,
+                  size: 13,
                   color: waitingOnYou ? "status-warning" : "text-faint",
                   noWrap: true,
                 }),
@@ -979,12 +991,7 @@ module.exports = plugin.defineWindow((ctx) => {
       {
         indicator: timing ? dot(timingTone, false, 6) : undefined,
         action: timing
-          ? ui.button({
-              text: "Details",
-              variant: "ghost-muted",
-              size: "small",
-              onPress: () => openTimingDialog(data),
-            })
+          ? linkText("Details", () => openTimingDialog(data))
           : undefined,
       },
     )
@@ -1018,18 +1025,31 @@ module.exports = plugin.defineWindow((ctx) => {
           }),
         ),
       )
-      const legend = ui.box({ cols: 2, gap: 4 }, segments.map((segment) =>
-        ui.row({ align: "center", gap: 6 }, [
-          dot(segment.color, false, 6),
-          ui.text(segment.label, { size: 11, color: "text-faint", grow: 1, truncate: true }),
-          ui.text(formatTokens(segment.value), {
-            size: 11,
-            color: "text-muted",
-            noWrap: true,
-            tabular: true,
-          }),
-        ]),
-      ))
+      const legendItem = (segment) =>
+        ui.box({ grow: 1, minW: 0 }, [
+          ui.row({ align: "center", gap: 6 }, [
+            dot(segment.color, false, 6),
+            ui.text(segment.label, { size: 11, color: "text-faint", grow: 1, truncate: true }),
+            ui.text(formatTokens(segment.value), {
+              size: 11,
+              color: "text-muted",
+              noWrap: true,
+              tabular: true,
+            }),
+          ]),
+        ])
+      const legendRows = []
+      for (let index = 0; index < segments.length; index += 2) {
+        const left = segments[index]
+        const right = segments[index + 1]
+        legendRows.push(
+          ui.row({ gap: 12 }, [
+            legendItem(left),
+            right ? legendItem(right) : ui.box({ grow: 1 }),
+          ]),
+        )
+      }
+      const legend = ui.col({ gap: 0 }, legendRows)
 
       contextChildren.push(bar, legend)
 
@@ -1060,23 +1080,25 @@ module.exports = plugin.defineWindow((ctx) => {
         const topTitle = context.consumers
           .map((consumer) => `${consumerText(consumer)} ${formatTokens(consumer.tokens)}`)
           .join(" · ")
+        /** @type {any[]} */
+        const topItems = ["Top "]
+        top.forEach((consumer, index) => {
+          if (index > 0) topItems.push(" · ")
+          topItems.push({ text: consumerText(consumer), color: "text-muted" })
+          topItems.push({ text: ` ${formatTokens(consumer.tokens)}`, color: "text-muted" })
+        })
         contextChildren.push(
-          ui.text(
-            `Top ${top
-              .map((consumer) => `${consumerText(consumer)} ${formatTokens(consumer.tokens)}`)
-              .join(" · ")}`,
-            {
-              size: 11,
-              color: "text-faint",
-              truncate: true,
-              help: topTitle,
-            },
-          ),
+          ui.rich(topItems, {
+            size: 11,
+            color: "text-faint",
+            truncate: true,
+            help: topTitle,
+          }),
         )
       }
     }
 
-    const contextSection = section("Context", contextChildren, {
+    const contextSection = section("Context", [ui.col({ gap: 2 }, contextChildren)], {
       action: contextAction
         ? ui.text(contextAction, { size: 11, color: "text-faint", noWrap: true })
         : undefined,
@@ -1087,17 +1109,18 @@ module.exports = plugin.defineWindow((ctx) => {
         {
           align: "center",
           gap: 8,
+          py: 3,
           cursor: "pointer",
           onPress: () => openChangesDialog(data),
         },
         [
-          ui.icon("branch", { size: 12, color: "icon-weak" }),
-          ui.text("Changes", { size: 12, grow: 1 }),
+          ui.icon("branch", { size: 14, color: "icon-weak" }),
+          ui.text("Changes", { size: 13, grow: 1 }),
           ...(loadingChanges
-            ? [ui.loader({})]
+            ? [ui.loader({ size: 14 })]
             : [
-                ui.text(`+${totals.additions}`, { size: 12, color: "status-success", noWrap: true }),
-                ui.text(`-${totals.deletions}`, { size: 12, color: "status-danger", noWrap: true }),
+                ui.text(`+${totals.additions}`, { size: 13, color: "status-success", noWrap: true }),
+                ui.text(`-${totals.deletions}`, { size: 13, color: "status-danger", noWrap: true }),
               ]),
         ],
       ),
@@ -1137,12 +1160,7 @@ module.exports = plugin.defineWindow((ctx) => {
       {
         action:
           subagents.length > 0
-            ? ui.button({
-                text: "View all",
-                variant: "ghost-muted",
-                size: "small",
-                onPress: () => openSubagentsDialog(data),
-              })
+            ? linkText("View all", () => openSubagentsDialog(data))
             : undefined,
       },
     )
@@ -1158,12 +1176,13 @@ module.exports = plugin.defineWindow((ctx) => {
               ui.row(
                 {
                   align: "center",
-                  gap: 6,
+                  gap: 8,
+                  py: 3,
                   cursor: "pointer",
                   onPress: () => openSourcesDialog(data),
                 },
                 [
-                  ui.icon("link", { size: 12, color: "text-interactive" }),
+                  ui.icon("link", { size: 14, color: "text-interactive" }),
                   ui.text("View all", { size: 12, color: "text-interactive" }),
                 ],
               ),
@@ -1558,7 +1577,7 @@ module.exports = plugin.defineWindow((ctx) => {
     run: () => {
       const session = Sessions.Routed()
       if (!session) return
-      Layout.OpenPanel("overview", { sessionId: session.id, mode: "select" })
+      openOverview(session.id, { mode: "select" })
     },
   })
 
@@ -1571,9 +1590,37 @@ module.exports = plugin.defineWindow((ctx) => {
     run: (sessionId) => {
       const id = sessionId ?? Sessions.Routed()?.id
       if (!id) return
-      Layout.OpenPanel("overview", { sessionId: id, mode: "select" })
+      openOverview(id, { mode: "select" })
     },
   })
+
+  /**
+   * @param {string} sessionId
+   * @param {number} [attempt]
+   */
+  function requestOverviewWidth(sessionId, attempt = 0) {
+    const timer = setTimeout(() => {
+      resizeTimers.delete(timer)
+      if (Sessions.Routed()?.id !== sessionId) return
+      if (Layout.PanelState("overview", sessionId) === "closed") return
+      const current = Layout.SideWidth()
+      if (typeof current === "number" && current > 0 && Math.abs(current - OVERVIEW_WIDTH) <= 4) return
+      Layout.ResizeSide(OVERVIEW_WIDTH)
+      if (attempt < 3) requestOverviewWidth(sessionId, attempt + 1)
+    }, attempt === 0 ? 50 : 120)
+    resizeTimers.add(timer)
+  }
+
+  /**
+   * @param {string} sessionId
+   * @param {Partial<OpenPanelOptions>} [openOptions]
+   */
+  function openOverview(sessionId, openOptions = {}) {
+    const state = Layout.PanelState("overview", sessionId)
+    const needsWidth = state === "closed" || state === "listed"
+    Layout.OpenPanel("overview", { sessionId, ...openOptions })
+    if (needsWidth) requestOverviewWidth(sessionId)
+  }
 
   /**
    * @param {any} session
@@ -1586,8 +1633,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (autoOpened.has(key)) return
     autoOpened.add(key)
     try {
-      Layout.OpenPanel("overview", {
-        sessionId: session.id,
+      openOverview(session.id, {
         background: true,
         mode: "select",
       })

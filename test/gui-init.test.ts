@@ -65,7 +65,7 @@ function loadWindowSetup() {
   return setup
 }
 
-test("Desktop overview setup renders the panel and dialogs", () => {
+test("Desktop overview setup renders the panel and dialogs", async () => {
   const setup = loadWindowSetup()
   const disposed = createSignal()
   const routedChanged = createSignal()
@@ -186,6 +186,9 @@ test("Desktop overview setup renders the panel and dialogs", () => {
   const openedPanels: any[] = []
   const openedDialogs: any[] = []
   const openedTabs: any[] = []
+  const resizedSides: number[] = []
+  let panelState = "closed"
+  let sideWidth = 0
 
   const ctx = {
     options: {},
@@ -218,11 +221,21 @@ test("Desktop overview setup renders the panel and dialogs", () => {
       if (name === "Layout") {
         return {
           Narrow: () => false,
-          OpenPanel: (id: string, options: any) => openedPanels.push({ id, options }),
-          ClosePanel: () => {},
+          OpenPanel: (id: string, options: any) => {
+            openedPanels.push({ id, options })
+            panelState = "visible"
+          },
+          ClosePanel: () => {
+            panelState = "closed"
+          },
           OpenDraft: () => {},
           OpenSettings: () => {},
-          PanelState: () => "closed",
+          PanelState: () => panelState,
+          SideWidth: () => sideWidth,
+          ResizeSide: (width: number) => {
+            resizedSides.push(width)
+            sideWidth = width
+          },
         }
       }
       if (name === "Tabs") return { Open: (spec: any) => openedTabs.push(spec) }
@@ -295,6 +308,9 @@ test("Desktop overview setup renders the panel and dialogs", () => {
     assert.ok(timingNode)
     const checkbox = timingNode.args[1][1]?.[0] ?? timingNode.args[1][0]
     assert.ok(checkbox)
+
+    await new Promise((resolve) => setTimeout(resolve, 90))
+    assert.deepEqual(resizedSides, [320])
 
     commands.get("overview").run()
     assert.equal(openedPanels.at(-1)?.id, "overview")
