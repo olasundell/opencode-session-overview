@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { SessionMessageInfo } from "@opencode/client"
-import { nowActivity } from "../src/now.ts"
+import { nowActivity } from "../gui/now.js"
 
 type Part = {
   readonly name: string

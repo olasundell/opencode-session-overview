@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { SessionMessageInfo } from "@opencode/client"
-import { createTimingRegistry, type TimingEvent } from "../src/timing.ts"
+import { createTimingRegistry, type TimingEvent } from "../gui/timing.js"
 
 const sessionID = "ses_current"
 

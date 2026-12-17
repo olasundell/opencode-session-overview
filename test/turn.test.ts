@@ -12,7 +12,7 @@ import {
   summarizeSession,
   summarizeTurn,
   unionMs,
-} from "../src/turn.ts"
+} from "../gui/turn.js"
 
 const usage = { input: 0, output: 40, reasoning: 10, cache: { read: 0, write: 0 } }
 

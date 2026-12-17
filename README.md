@@ -59,8 +59,8 @@ existed as live events; completed turns fall back to persisted messages.
 
 ## Requirements
 
-- OpenCode Desktop `>=2.2.6 <3`
-- Node.js and pnpm to build from source
+- OpenCode Desktop `>=2.6.1 <3`
+- Node.js and pnpm to run checks from source
 
 ## Install
 
@@ -90,20 +90,19 @@ Then register that directory in your global desktop config:
 
 Replace `/Users/you` with your home directory; on Linux the path is usually
 `/home/you/.local/share/opencode/plugins/opencode-session-overview`. The release
-includes the built `dist/gui-experimental.cjs`, so no build step is needed.
+loads the GUI directly from `gui/plugin.toml`; there is no build step.
 
 OpenCode applies config changes automatically. **Settings > Extensions >
 Plugins** lists the plugin once it loads.
 
 ### From source
 
-Clone the repository and build the GUI bundle:
+Clone the repository and install dependencies:
 
 ```sh
 git clone https://github.com/olasundell/opencode-session-overview.git
 cd opencode-session-overview
 pnpm install
-pnpm build
 ```
 
 Then add the clone's absolute path to your global desktop config:
@@ -121,8 +120,9 @@ Then add the clone's absolute path to your global desktop config:
 ```
 
 OpenCode Desktop reads `opencode.json(c)`; TUI-only entries in `cli.json` do not
-load here. Rebuilding `dist/gui-experimental.cjs` reloads the GUI in every
-window.
+load here. OpenCode 2.6.1+ loads the GUI directly from `gui/plugin.toml` and
+`gui/*.js`. The first launch asks you to enable the plugin and its `terminal`
+capability; changing files in `gui/` asks again.
 
 ## Options
 
@@ -146,15 +146,14 @@ window.
 ## Development
 
 ```sh
-pnpm check   # typecheck, Oxlint, unit tests, GUI bundle
+pnpm check   # typecheck, Oxlint, unit tests
 pnpm lint    # Oxlint, warnings treated as failures
 ```
 
 CI runs the same gate on every push and pull request.
 
-The GUI is experimental. It uses only supported Desktop surfaces
-(`session.header`, `session.location.menu`, `session.panel.end`, `window.bottom`,
-side panels, and dialogs); a floating top-right card is out of scope.
+The GUI is experimental. It uses the Psychoscript side-panel, dialog, menu, and
+command APIs from OpenCode Desktop 2.6.1+.
 
 ## License
 

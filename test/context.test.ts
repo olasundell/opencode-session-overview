@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { SessionMessageInfo } from "@opencode/client"
-import { currentContextMessage, summarizeContext } from "../src/context.ts"
+import { currentContextMessage, summarizeContext } from "../gui/context.js"
 
 function system(id: string, text: string): SessionMessageInfo {
   return {

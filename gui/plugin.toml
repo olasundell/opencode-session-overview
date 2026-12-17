@@ -1,0 +1,7 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "session-overview"
+name = "Session Overview"
+version = "0.1.0"
+contract = "1.21"
+description = "Codex-style session overview side panel for OpenCode Desktop"
+capabilities = ["terminal"]

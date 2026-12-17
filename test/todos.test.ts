@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { SessionMessageInfo } from "@opencode/client"
-import { currentTodo, sessionTodos, todoProgress } from "../src/todos.ts"
+import { currentTodo, sessionTodos, todoProgress } from "../gui/todos.js"
 
 type ToolState = "completed" | "running"
 

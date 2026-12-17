@@ -7,7 +7,7 @@ import {
   descendantIDs,
   initials,
   sumChanges,
-} from "../src/overview.ts"
+} from "../gui/overview.js"
 
 test("basename handles trailing slashes and backslashes", () => {
   assert.equal(basename("/Users/me/project/"), "project")
@@ -35,6 +35,16 @@ test("descendantIDs walks nested subagent sessions", () => {
   ] as unknown as SessionInfo[]
 
   assert.deepEqual([...descendantIDs(sessions, "root")], ["root", "child", "grandchild"])
+})
+
+test("descendantIDs accepts the app session parentId field", () => {
+  const sessions = [
+    { id: "root", parentId: undefined },
+    { id: "child", parentId: "root" },
+    { id: "other", parentId: undefined },
+  ] as unknown as SessionInfo[]
+
+  assert.deepEqual([...descendantIDs(sessions, "root")], ["root", "child"])
 })
 
 test("initials picks up to two word starts", () => {
