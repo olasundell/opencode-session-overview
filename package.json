@@ -31,7 +31,8 @@
     "lint": "oxlint --deny-warnings src gui test",
     "lint:fix": "oxlint --fix src gui test",
     "test": "node --conditions=browser --experimental-strip-types --test test/*.test.ts",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test"
+    "build": "node scripts/build.mjs",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build"
   },
   "engines": {
     "opencode": ">=2.6.1 <3"

@@ -90,7 +90,7 @@ Then register that directory in your global desktop config:
 
 Replace `/Users/you` with your home directory; on Linux the path is usually
 `/home/you/.local/share/opencode/plugins/opencode-session-overview`. The release
-loads the GUI directly from `gui/plugin.toml`; there is no build step.
+loads the GUI directly from `gui/plugin.toml`; no build step is required at runtime.
 
 OpenCode applies config changes automatically. **Settings > Extensions >
 Plugins** lists the plugin once it loads.
@@ -146,11 +146,12 @@ capability; changing files in `gui/` asks again.
 ## Development
 
 ```sh
-pnpm check   # typecheck, Oxlint, unit tests
+pnpm check   # typecheck, Oxlint, unit tests, and build
+pnpm build   # compile the server and stage the loadable plugin package in dist/
 pnpm lint    # Oxlint, warnings treated as failures
 ```
 
-CI runs the same gate on every push and pull request.
+CI runs the same gate, including `pnpm build`, on every push and pull request.
 
 The GUI is experimental. It uses the Psychoscript side-panel, dialog, menu, and
 command APIs from OpenCode Desktop 2.6.1+.
