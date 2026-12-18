@@ -70,7 +70,7 @@ Download the release and extract it into a stable directory:
 
 ```sh
 mkdir -p ~/.local/share/opencode/plugins/opencode-session-overview
-curl -fL https://github.com/olasundell/opencode-session-overview/releases/download/v0.1.0/opencode-session-overview-0.1.0.tgz \
+curl -fL https://github.com/olasundell/opencode-session-overview/releases/download/v0.2.0/opencode-session-overview-0.2.0.tgz \
   | tar -xz --strip-components=1 -C ~/.local/share/opencode/plugins/opencode-session-overview
 ```
 
