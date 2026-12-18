@@ -3,6 +3,37 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.createTimingRegistry = createTimingRegistry;
 const turn_ts_1 = require("./turn.js");
 const KEEP_MS = 2 * 60 * 60 * 1000;
+/**
+ * @typedef {import("@opencode/client").SessionMessageInfo} SessionMessageInfo
+ * @typedef {{ start: number; end: number }} Interval
+ * @typedef {{ id?: string; modelID?: string; providerID?: string }} ModelRefLike
+ * @typedef {{
+ *   created?: number;
+ *   data?: {
+ *     sessionID?: string;
+ *     form?: { sessionID?: string; id?: string };
+ *     id?: string;
+ *     requestID?: string;
+ *     delta?: string;
+ *     model?: ModelRefLike;
+ *     tokens?: { output?: number; reasoning?: number };
+ *   };
+ * }} TimingEvent
+ * @typedef {{
+ *   human: Interval[];
+ *   retry: Interval[];
+ *   permissionOpen: Map<string, { id: string; start: number }>;
+ *   formOpen: Map<string, { id: string; start: number }>;
+ *   touchedAt: number;
+ *   retryOpen?: { id: string; start: number };
+ *   live?: { chars: number; model?: ModelRefLike; firstDeltaAt?: number; fresh: boolean };
+ *   executionStart?: number;
+ * }} TimingState
+ */
+/**
+ * @param {number} at
+ * @returns {TimingState}
+ */
 function createState(at) {
     return {
         human: [],
@@ -17,11 +48,19 @@ function createState(at) {
  * steps, tokens and tool times; live events supply streaming deltas,
  * permission/form waits and provider retry waits. State is keyed by session and
  * survives panel mounts, so closing the Overview does not reset live waits.
+ * @param {{ charsPerToken?: number }} [input]
  */
 function createTimingRegistry(input) {
     const fallbackRatio = input?.charsPerToken ?? 4;
+    /** @type {Map<string, TimingState>} */
     const sessions = new Map();
+    /** @type {Map<string, number>} */
     const ratios = new Map();
+    /**
+     * @param {string} id
+     * @param {number} at
+     * @returns {TimingState}
+     */
     const stateFor = (id, at) => {
         let state = sessions.get(id);
         if (!state) {
@@ -31,18 +70,31 @@ function createTimingRegistry(input) {
         state.touchedAt = at;
         return state;
     };
+    /**
+     * @param {TimingEvent} event
+     * @param {boolean} [form]
+     * @returns {TimingState | undefined}
+     */
     const eventState = (event, form = false) => {
         const id = form ? event.data?.form?.sessionID : event.data?.sessionID;
         if (!id)
             return undefined;
         return stateFor(id, event.created ?? Date.now());
     };
+    /**
+     * @param {TimingState} state
+     * @param {number} at
+     */
     const closeRetry = (state, at) => {
         if (!state.retryOpen)
             return;
         state.retry.push({ start: state.retryOpen.start, end: at });
         state.retryOpen = undefined;
     };
+    /**
+     * @param {TimingState} state
+     * @param {TimingEvent} event
+     */
     const addDelta = (state, event) => {
         const delta = event.data?.delta;
         if (!delta)
@@ -55,6 +107,10 @@ function createTimingRegistry(input) {
         state.live.chars += delta.length;
         state.touchedAt = at;
     };
+    /**
+     * @param {TimingState} state
+     * @param {TimingEvent} event
+     */
     const finishStep = (state, event) => {
         if (state.live?.fresh) {
             const tokens = (event.data?.tokens?.output ?? 0) + (event.data?.tokens?.reasoning ?? 0);
@@ -72,6 +128,9 @@ function createTimingRegistry(input) {
         state.live = undefined;
         state.touchedAt = event.created ?? Date.now();
     };
+    /**
+     * @param {(type: string, handler: (event: TimingEvent) => void) => () => void} on
+     */
     const attach = (on) => {
         const cleanups = [
             on("session.execution.started", (event) => {
@@ -203,8 +262,15 @@ function createTimingRegistry(input) {
         ];
         return () => cleanups.forEach((cleanup) => cleanup());
     };
+    /**
+     * @param {string} sessionID
+     * @param {ReadonlyArray<SessionMessageInfo>} messages
+     * @param {number} now
+     * @param {boolean} running
+     */
     const snapshot = (sessionID, messages, now, running) => {
         const state = sessions.get(sessionID);
+        /** @type {Interval[]} */
         const humanOpen = [];
         if (state) {
             for (const open of state.permissionOpen.values()) {
@@ -235,6 +301,9 @@ function createTimingRegistry(input) {
                 : undefined,
         });
     };
+    /**
+     * @param {number} now
+     */
     const prune = (now) => {
         const cutoff = now - KEEP_MS;
         for (const [id, state] of sessions) {

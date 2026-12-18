@@ -3,9 +3,29 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.currentContextMessage = currentContextMessage;
 exports.summarizeContext = summarizeContext;
 const CHARS_PER_TOKEN = 4;
+/**
+ * @typedef {import("@opencode/client").SessionMessageInfo} SessionMessageInfo
+ * @typedef {import("@opencode/client").TokenUsageInfo} TokenUsageInfo
+ * @typedef {import("@opencode/client").SessionMessageAssistant & { tokens: TokenUsageInfo }} AssistantWithTokens
+ * @typedef {import("@opencode/client").SessionMessageAssistantTool["state"]} ToolState
+ * @typedef {{ id: string; label: string; detail: string | undefined; tokens: number }} Consumer
+ * @typedef {{ system: number; conversation: number; results: number; summary: number; consumers: Consumer[] }} Estimate
+ * @typedef {{
+ *   messages: ReadonlyArray<SessionMessageInfo>;
+ *   limit?: number;
+ *   revertMessageID?: string;
+ *   sessionCost?: number;
+ * }} ContextInput
+ */
+/**
+ * @param {number} chars
+ */
 function estimate(chars) {
     return chars > 0 ? Math.max(1, Math.round(chars / CHARS_PER_TOKEN)) : 0;
 }
+/**
+ * @param {TokenUsageInfo} tokens
+ */
 function totalTokens(tokens) {
     return (tokens.input +
         tokens.output +
@@ -13,30 +33,40 @@ function totalTokens(tokens) {
         tokens.cache.read +
         tokens.cache.write);
 }
+/**
+ * @param {string} value
+ * @param {number} [max]
+ */
 function preview(value, max = 48) {
     const text = value.replace(/\s+/g, " ").trim();
     if (!text)
         return undefined;
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
+/**
+ * @param {unknown} input
+ */
 function toolInputText(input) {
     if (typeof input === "string")
         return input;
     if (!input || typeof input !== "object")
         return "";
     try {
-        return JSON.stringify(input);
+        return JSON.stringify(input) ?? "";
     }
     catch {
         return "";
     }
 }
+/**
+ * @param {unknown} input
+ */
 function toolHint(input) {
     if (typeof input === "string")
         return preview(input, 40);
     if (!input || typeof input !== "object")
         return undefined;
-    const record = input;
+    const record = /** @type {Record<string, unknown>} */ (input);
     for (const key of [
         "command",
         "filePath",
@@ -56,6 +86,9 @@ function toolHint(input) {
     }
     return undefined;
 }
+/**
+ * @param {ToolState} state
+ */
 function toolOutputText(state) {
     if (state.status !== "completed" && state.status !== "error")
         return "";
@@ -67,7 +100,12 @@ function toolOutputText(state) {
         return `${text}${state.error.message}`;
     return text;
 }
+/**
+ * @param {SessionMessageInfo} message
+ * @returns {Estimate}
+ */
 function estimateMessage(message) {
+    /** @type {Estimate} */
     const result = {
         system: 0,
         conversation: 0,
@@ -147,6 +185,10 @@ function estimateMessage(message) {
     }
     return result;
 }
+/**
+ * @param {Estimate} target
+ * @param {Estimate} source
+ */
 function addEstimate(target, source) {
     target.system += source.system;
     target.conversation += source.conversation;
@@ -158,6 +200,9 @@ function addEstimate(target, source) {
  * The assistant step whose tokens fill the context window now: the latest one
  * after the last completed compaction and before the revert boundary. Mirrors
  * the client helper the TUI and desktop use.
+ * @param {ReadonlyArray<SessionMessageInfo>} messages
+ * @param {string | undefined} [boundary]
+ * @returns {AssistantWithTokens | undefined}
  */
 function currentContextMessage(messages, boundary) {
     const boundaryIndex = boundary
@@ -169,11 +214,14 @@ function currentContextMessage(messages, boundary) {
     const compactionIndex = messages.findLastIndex((message, index) => message.type === "compaction" &&
         message.status === "completed" &&
         index < end);
-    return messages.findLast((message, index) => message.type === "assistant" &&
+    return /** @type {AssistantWithTokens | undefined} */ (messages.findLast((message, index) => message.type === "assistant" &&
         message.tokens !== undefined &&
         index > compactionIndex &&
-        index < end);
+        index < end));
 }
+/**
+ * @param {ContextInput} input
+ */
 function summarizeContext(input) {
     const current = currentContextMessage(input.messages, input.revertMessageID);
     if (!current)
@@ -185,6 +233,7 @@ function summarizeContext(input) {
     const free = limit ? Math.max(0, limit - total) : undefined;
     const compactionIndex = input.messages.findLastIndex((message) => message.type === "compaction" && message.status === "completed");
     const visible = input.messages.slice(compactionIndex + 1);
+    /** @type {Estimate} */
     const estimateResult = {
         system: 0,
         conversation: 0,
@@ -193,7 +242,7 @@ function summarizeContext(input) {
         consumers: [],
     };
     const systemMessage = input.messages.findLast((message) => message.type === "system");
-    if (systemMessage) {
+    if (systemMessage?.type === "system") {
         estimateResult.system += estimate(systemMessage.text.length);
     }
     if (compactionIndex >= 0) {

@@ -13,10 +13,16 @@ const AVATAR_COLORS = [
     "#fb7185",
     "#22d3ee",
 ];
+/**
+ * @param {string} path
+ */
 function basename(path) {
     const parts = path.replaceAll("\\", "/").split("/").filter(Boolean);
     return parts[parts.length - 1] ?? path;
 }
+/**
+ * @param {ReadonlyArray<{ additions: number; deletions: number }> | undefined} files
+ */
 function sumChanges(files) {
     if (!files || files.length === 0)
         return { additions: 0, deletions: 0, files: 0 };
@@ -32,6 +38,8 @@ function sumChanges(files) {
 }
 /**
  * The root session and every descendant, found by walking `parentID` links.
+ * @param {ReadonlyArray<{ id: string; parentID?: string; parentId?: string }>} sessions
+ * @param {string} rootID
  */
 function descendantIDs(sessions, rootID) {
     const ids = new Set([rootID]);
@@ -48,6 +56,9 @@ function descendantIDs(sessions, rootID) {
     }
     return ids;
 }
+/**
+ * @param {string | undefined} value
+ */
 function initials(value) {
     if (!value)
         return "?";
@@ -59,6 +70,9 @@ function initials(value) {
         return "?";
     return parts.map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
 }
+/**
+ * @param {string} id
+ */
 function avatarColor(id) {
     let hash = 0;
     for (let index = 0; index < id.length; index++) {

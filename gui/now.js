@@ -3,9 +3,16 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.nowActivity = nowActivity;
 const FILE_TOOLS = new Set(["edit", "multiedit", "write", "patch", "read"]);
 /**
- * Shown while the session runs but no call is live, so the row holds its place
- * between tool calls instead of disappearing during model generation.
+ * @typedef {{
+ *   name: string;
+ *   verb: string;
+ *   detail: string | undefined;
+ *   file: boolean;
+ *   title: string;
+ *   state: "thinking" | "idle" | "tool";
+ * }} Activity
  */
+/** @type {Activity} */
 const THINKING = {
     name: "thinking",
     verb: "Thinking",
@@ -14,7 +21,7 @@ const THINKING = {
     title: "Thinking",
     state: "thinking",
 };
-/** Shown when the session is not running, so the row never unmounts. */
+/** @type {Activity} */
 const IDLE = {
     name: "idle",
     verb: "Idle",
@@ -23,6 +30,7 @@ const IDLE = {
     title: "Idle",
     state: "idle",
 };
+/** @type {Record<string, string>} */
 const VERBS = {
     bash: "Running",
     shell: "Running",
@@ -46,6 +54,10 @@ const VERBS = {
  * What the Now row reports. A live tool call wins; otherwise the row falls back
  * to `Thinking` while the session runs and `Idle` once it settles. It never
  * returns nothing, so the row stays mounted for the life of the panel.
+ * @param {ReadonlyArray<import("@opencode/client").SessionMessageInfo>} messages
+ * @param {string | undefined} [beforeID]
+ * @param {boolean} [running]
+ * @returns {Activity}
  */
 function nowActivity(messages, beforeID, running = false) {
     return activeTool(messages, beforeID) ?? (running ? THINKING : IDLE);
@@ -54,6 +66,9 @@ function nowActivity(messages, beforeID, running = false) {
  * The tool call in flight: the newest tool part of the last assistant message
  * that is still streaming or running. Completed, failed and reverted calls are
  * ignored, so a settled message has no live call.
+ * @param {ReadonlyArray<import("@opencode/client").SessionMessageInfo>} messages
+ * @param {string | undefined} [beforeID]
+ * @returns {Activity | undefined}
  */
 function activeTool(messages, beforeID) {
     const end = beforeID
@@ -80,6 +95,11 @@ function activeTool(messages, beforeID) {
     }
     return undefined;
 }
+/**
+ * @param {string} name
+ * @param {Record<string, unknown> | undefined} input
+ * @returns {Activity}
+ */
 function describe(name, input) {
     // While the call is streaming its arguments are still a partial string, so
     // there is nothing to quote yet.
@@ -94,7 +114,14 @@ function describe(name, input) {
         state: "tool",
     };
 }
+/**
+ * @param {string} name
+ * @param {Record<string, unknown>} input
+ */
 function detailFor(name, input) {
+    /**
+     * @param {string} key
+     */
     const text = (key) => {
         const value = input[key];
         return typeof value === "string" && value.trim().length > 0

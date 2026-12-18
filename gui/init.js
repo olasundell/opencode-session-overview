@@ -63,9 +63,27 @@ function sourceColor(tone) {
 }
 
 /**
+ * @typedef {{
+ *   id: string;
+ *   name: string;
+ *   icon: string;
+ *   detail: string | undefined;
+ *   tone?: string;
+ * }} SourceItem
+ * @typedef {{
+ *   id: string;
+ *   label: string;
+ *   detail: string;
+ *   tone?: "warning";
+ * }} TimingRow
+ * @typedef {import("@opencode/client").SessionMessageInfo} SessionMessageInfo
+ */
+/**
  * @param {any} summary
+ * @returns {TimingRow[]}
  */
 function timingRows(summary) {
+  /** @type {TimingRow[]} */
   const rows = [
     { id: "rate", label: "Throughput", detail: formatRate(summary.rate) },
     { id: "tokens", label: "Tokens", detail: formatTokens(summary.tokens) },
@@ -147,8 +165,11 @@ module.exports = plugin.defineWindow((ctx) => {
   let filesVersion = 0
   let sourcesVersion = 0
   let allTurns = false
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let invalidateTimer
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let filesTimer
+  /** @type {Set<ReturnType<typeof setTimeout>>} */
   const resizeTimers = new Set()
 
   function invalidateNow() {
@@ -361,6 +382,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
   /**
    * @param {any} resource
+   * @returns {SessionMessageInfo[]}
    */
   function readMessages(resource) {
     const list = resourceData(resource)
@@ -397,8 +419,10 @@ module.exports = plugin.defineWindow((ctx) => {
 
   /**
    * @param {any} resources
+   * @returns {SourceItem[]}
    */
   function sourceList(resources) {
+    /** @type {SourceItem[]} */
     const result = []
     const mcpServers = resourceData(resources.mcpRes)
     if (Array.isArray(mcpServers)) {
@@ -491,8 +515,9 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   /**
-   * @param {readonly any[]} sessions
+   * @param {ReadonlyArray<Session>} sessions
    * @param {string} rootID
+   * @returns {Session[]}
    */
   function descendantSessions(sessions, rootID) {
     const ids = descendantIDs(sessions, rootID)
@@ -865,7 +890,7 @@ module.exports = plugin.defineWindow((ctx) => {
   // Panel render
 
   /**
-   * @param {any} data
+   * @param {ReturnType<typeof computePanel>} data
    * @param {string} anchorKey
    */
   function buildPanel(data, anchorKey) {
@@ -929,6 +954,7 @@ module.exports = plugin.defineWindow((ctx) => {
           })
         : undefined
 
+    /** @type {UiRichItem[]} */
     const activityItems = [activity.verb]
     if (activityDetail && activityDetail !== activity.verb) {
       activityItems.push({ text: ` ${activityDetail}`, color: "text-muted" })
@@ -996,10 +1022,11 @@ module.exports = plugin.defineWindow((ctx) => {
       },
     )
 
+    const sessionCost = context?.sessionCost ?? 0
     const contextAction = context
       ? `${formatTokens(context.total)}${
           context.limit ? ` / ${formatTokens(context.limit)}` : ""
-        }${context.sessionCost > 0 ? ` · ${formatCost(context.sessionCost)}` : ""}`
+        }${sessionCost > 0 ? ` · ${formatCost(sessionCost)}` : ""}`
       : undefined
 
     const contextChildren = []
@@ -1025,6 +1052,9 @@ module.exports = plugin.defineWindow((ctx) => {
           }),
         ),
       )
+      /**
+       * @param {{ id: string; label: string; value: number; color: Color }} segment
+       */
       const legendItem = (segment) =>
         ui.box({ grow: 1, minW: 0 }, [
           ui.row({ align: "center", gap: 6 }, [
@@ -1074,6 +1104,9 @@ module.exports = plugin.defineWindow((ctx) => {
       }
 
       if (context.consumers.length > 0) {
+        /**
+         * @param {{ label: string; detail: string | undefined }} consumer
+         */
         const consumerText = (consumer) =>
           consumer.detail ? `${consumer.label} · ${consumer.detail}` : consumer.label
         const top = context.consumers.slice(0, 3)
@@ -1240,24 +1273,36 @@ module.exports = plugin.defineWindow((ctx) => {
     return { sessionID, directory, session }
   }
 
+  /**
+   * @param {any} data
+   */
   function openChangesDialog(data) {
     Dialog.Open("changes", { sessionId: data.sessionId, directory: data.directory })
   }
 
+  /**
+   * @param {any} data
+   */
   function openSubagentsDialog(data) {
     Dialog.Open("subagents", { sessionId: data.sessionId, directory: data.directory })
   }
 
+  /**
+   * @param {any} data
+   */
   function openSourcesDialog(data) {
     Dialog.Open("sources", { sessionId: data.sessionId, directory: data.directory })
   }
 
+  /**
+   * @param {any} data
+   */
   function openTimingDialog(data) {
     Dialog.Open("timing", { sessionId: data.sessionId, directory: data.directory })
   }
 
   /**
-   * @param {any} spec
+   * @param {DialogSpec<any>} spec
    */
   function addDialog(spec) {
     const handle = ctx.AddDialog(spec)

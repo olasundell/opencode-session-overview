@@ -17,17 +17,71 @@ const MIN_MODEL_MS = 250;
 const MIN_CHARS_PER_TOKEN = 1.5;
 const MAX_CHARS_PER_TOKEN = 16;
 const SHELL_TOOLS = new Set(["shell", "bash", "sh", "zsh", "terminal"]);
+/**
+ * @typedef {import("@opencode/client").SessionMessageInfo} SessionMessageInfo
+ * @typedef {import("@opencode/client").SessionMessageAssistant} SessionMessageAssistant
+ * @typedef {{ start: number; end: number }} Interval
+ * @typedef {{ chars: number; charsPerToken: number; streamedAt?: number }} LiveEstimate
+ * @typedef {{ id?: string; modelID?: string; providerID?: string }} ModelRefLike
+ * @typedef {{
+ *   messages: ReadonlyArray<SessionMessageInfo>;
+ *   now: number;
+ *   running: boolean;
+ *   executionStart?: number;
+ *   human: ReadonlyArray<Interval>;
+ *   humanOpen: ReadonlyArray<Interval>;
+ *   retry: ReadonlyArray<Interval>;
+ *   live?: LiveEstimate;
+ * }} TurnInput
+ * @typedef {{
+ *   running: boolean;
+ *   startedAt: number;
+ *   endedAt: number;
+ *   totalMs: number;
+ *   modelMs: number;
+ *   waitMs: number;
+ *   toolMs: number;
+ *   shellMs: number;
+ *   pluginMs: number;
+ *   humanMs: number;
+ *   retryMs: number;
+ *   otherMs: number;
+ *   tokens: number;
+ *   rate: number | undefined;
+ *   toolCount: number;
+ *   shellCount: number;
+ *   pluginCount: number;
+ *   tools: { name: string; count: number; ms: number }[];
+ *   humanCount: number;
+ *   pendingHumanMs: number;
+ *   longestToolMs: number;
+ * }} TurnSummary
+ */
+/**
+ * @param {string} name
+ */
 function isShellTool(name) {
     return SHELL_TOOLS.has(name.toLowerCase());
 }
+/**
+ * @param {SessionMessageInfo} message
+ * @returns {message is SessionMessageAssistant}
+ */
 function isAssistant(message) {
     return message.type === "assistant";
 }
+/**
+ * @param {SessionMessageInfo} message
+ */
 function messageCreated(message) {
     const time = message.time;
     return typeof time?.created === "number" ? time.created : undefined;
 }
+/**
+ * @param {SessionMessageAssistant} assistant
+ */
 function firstToolRan(assistant) {
+    /** @type {number | undefined} */
     let first;
     for (const part of assistant.content) {
         if (part.type !== "tool")
@@ -38,6 +92,10 @@ function firstToolRan(assistant) {
     }
     return first;
 }
+/**
+ * @param {ReadonlyArray<SessionMessageInfo>} messages
+ * @param {number | undefined} executionStart
+ */
 function selectTurn(messages, executionStart) {
     // The API can return messages newest-first, so normalize before selecting
     // the trailing turn.
@@ -86,6 +144,8 @@ function selectTurn(messages, executionStart) {
 }
 /**
  * Merge overlapping intervals. Invalid and empty intervals are dropped.
+ * @param {ReadonlyArray<Interval>} intervals
+ * @returns {Interval[]}
  */
 function mergeIntervals(intervals) {
     const sorted = intervals
@@ -94,6 +154,7 @@ function mergeIntervals(intervals) {
         interval.end > interval.start)
         .slice()
         .sort((left, right) => left.start - right.start || left.end - right.end);
+    /** @type {Interval[]} */
     const merged = [];
     for (const interval of sorted) {
         const last = merged[merged.length - 1];
@@ -106,15 +167,29 @@ function mergeIntervals(intervals) {
     }
     return merged;
 }
+/**
+ * @param {ReadonlyArray<Interval>} intervals
+ */
 function unionMs(intervals) {
     return mergeIntervals(intervals).reduce((sum, interval) => sum + (interval.end - interval.start), 0);
 }
+/**
+ * @param {ReadonlyArray<Interval>} left
+ * @param {ReadonlyArray<Interval>} right
+ */
 function overlapMs(left, right) {
     return Math.max(0, unionMs(left) + unionMs(right) - unionMs([...left, ...right]));
 }
+/**
+ * @param {ReadonlyArray<Interval>} intervals
+ * @param {number} start
+ * @param {number} end
+ * @returns {Interval[]}
+ */
 function clipIntervals(intervals, start, end) {
     if (end <= start)
         return [];
+    /** @type {Interval[]} */
     const clipped = [];
     for (const interval of intervals) {
         const clippedStart = Math.max(start, interval.start);
@@ -124,6 +199,11 @@ function clipIntervals(intervals, start, end) {
     }
     return clipped;
 }
+/**
+ * @param {number | undefined} previous
+ * @param {number} chars
+ * @param {number} tokens
+ */
 function calibrateRatio(previous, chars, tokens) {
     if (!Number.isFinite(chars) || !Number.isFinite(tokens) || chars <= 0 || tokens <= 0) {
         return previous;
@@ -138,6 +218,9 @@ function calibrateRatio(previous, chars, tokens) {
         return observed;
     return previous * 0.7 + observed * 0.3;
 }
+/**
+ * @param {ModelRefLike | null | undefined} model
+ */
 function modelKey(model) {
     if (!model)
         return "*";
@@ -146,6 +229,11 @@ function modelKey(model) {
         return "*";
     return model.providerID ? `${model.providerID}/${id}` : id;
 }
+/**
+ * @param {ReadonlyMap<string, number>} ratios
+ * @param {ModelRefLike | null | undefined} model
+ * @param {number} [fallback]
+ */
 function ratioFor(ratios, model, fallback = 4) {
     return ratios.get(modelKey(model)) ?? ratios.get("*") ?? fallback;
 }
@@ -153,14 +241,19 @@ function ratioFor(ratios, model, fallback = 4) {
  * Summarize the current or last turn. The turn starts at the execution start
  * when known, else at the last user prompt. Wait time is wall-clock time in the
  * turn that was not spent generating tokens.
+ * @param {TurnInput} input
+ * @returns {TurnSummary | undefined}
  */
 function summarizeTurn(input) {
     const selected = selectTurn(input.messages, input.executionStart);
     if (!selected)
         return undefined;
     const { assistants, startedAt } = selected;
+    /** @type {Map<string, Interval[]>} */
     const toolIntervalsByName = new Map();
+    /** @type {Interval[]} */
     const questionIntervals = [];
+    /** @type {Interval[]} */
     const questionOpen = [];
     for (const assistant of assistants) {
         for (const part of assistant.content) {
@@ -224,9 +317,13 @@ function summarizeTurn(input) {
             tokens += input.live.chars / Math.max(1, input.live.charsPerToken);
         }
     }
+    /** @type {Interval[]} */
     const toolWindow = [];
+    /** @type {Interval[]} */
     const shellWindow = [];
+    /** @type {Interval[]} */
     const pluginWindow = [];
+    /** @type {{ name: string; count: number; ms: number }[]} */
     const tools = [];
     let toolCount = 0;
     let shellCount = 0;
@@ -295,10 +392,21 @@ function summarizeTurn(input) {
         longestToolMs,
     };
 }
+/**
+ * @param {TurnInput} input
+ * @returns {{
+ *   messages: SessionMessageInfo[];
+ *   executionStart: number | undefined;
+ *   running: boolean;
+ *   windowStart: number;
+ *   windowEnd: number;
+ * }[]}
+ */
 function splitTurns(input) {
     const ordered = input.messages
         .slice()
         .sort((left, right) => (messageCreated(left) ?? 0) - (messageCreated(right) ?? 0));
+    /** @type {number[]} */
     const starts = [];
     for (let index = 0; index < ordered.length; index++) {
         if (ordered[index].type === "user")
@@ -332,6 +440,11 @@ function splitTurns(input) {
         };
     });
 }
+/**
+ * @param {ReadonlyArray<TurnSummary>} turns
+ * @param {boolean} running
+ * @returns {TurnSummary}
+ */
 function aggregateTurns(turns, running) {
     let startedAt = Number.POSITIVE_INFINITY;
     let endedAt = 0;
@@ -351,6 +464,7 @@ function aggregateTurns(turns, running) {
     let humanCount = 0;
     let pendingHumanMs = 0;
     let longestToolMs = 0;
+    /** @type {Map<string, { count: number; ms: number }>} */
     const tools = new Map();
     for (const turn of turns) {
         startedAt = Math.min(startedAt, turn.startedAt);
@@ -413,10 +527,16 @@ function aggregateTurns(turns, running) {
 /**
  * Summarize every turn in the session. Inter-turn idle gaps are excluded: the
  * cumulative figures are sums of the individual turn summaries.
+ * @param {TurnInput} input
+ * @returns {{ summary: TurnSummary; turns: TurnSummary[] } | undefined}
  */
 function summarizeSession(input) {
+    /** @type {TurnSummary[]} */
     const turns = [];
     for (const slice of splitTurns(input)) {
+        /**
+         * @param {Interval} interval
+         */
         const inWindow = (interval) => interval.end > slice.windowStart && interval.start < slice.windowEnd;
         const summary = summarizeTurn({
             messages: slice.messages,
@@ -437,6 +557,7 @@ function summarizeSession(input) {
 }
 /**
  * Duration for menus, e.g. `250ms`, `1.2s`, `12s`, `2m 5s`, `1h 10m`.
+ * @param {number} ms
  */
 function formatDuration(ms) {
     if (!Number.isFinite(ms) || ms <= 0)
@@ -459,6 +580,7 @@ function formatDuration(ms) {
 }
 /**
  * Compact duration for the pill label, e.g. `1.2s`, `12s`, `2m05s`, `1h10m`.
+ * @param {number} ms
  */
 function formatShortDuration(ms) {
     if (!Number.isFinite(ms) || ms <= 0)
@@ -481,6 +603,9 @@ function formatShortDuration(ms) {
         ? `${hours}h${restMinutes.toString().padStart(2, "0")}m`
         : `${hours}h`;
 }
+/**
+ * @param {number | undefined} rate
+ */
 function formatRate(rate) {
     if (rate === undefined || !Number.isFinite(rate) || rate < 0)
         return "— tok/s";
@@ -494,6 +619,9 @@ function formatRate(rate) {
         return `${rate.toFixed(0)} tok/s`;
     return `${rate.toFixed(1)} tok/s`;
 }
+/**
+ * @param {number} tokens
+ */
 function formatTokens(tokens) {
     if (!Number.isFinite(tokens) || tokens <= 0)
         return "0";
